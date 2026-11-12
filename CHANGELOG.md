@@ -15,3 +15,6 @@ v2025.12.04
 
 v2025.12.07
 - Official release
+
+v2026.11.12
+- New "Start Minimized" option (Options menu / tray menu) and `--minimized` flag to start hidden in the tray

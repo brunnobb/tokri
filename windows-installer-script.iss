@@ -1,6 +1,6 @@
 #define AppName "Tokri"
 #define AppExe  "Tokri.exe"
-#define AppVer  "2026.01.01"
+#define AppVer  "2026.11.12"
 #define AppId "5B1B5853-971C-453B-A9C2-21B566CA3A5B"
 
 [Setup]

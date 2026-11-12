@@ -51,6 +51,7 @@
 #include <QAction>
 #include <QStyleFactory>
 #include <QIcon>
+#include <QSettings>
 
 int main(int argc, char *argv[])
 {
@@ -162,6 +163,23 @@ int main(int argc, char *argv[])
     tray->setToolTip("Tokri");
     auto *menu = new QMenu();
     menu->addAction("&Open", &tokriWindow, &TokriWindow::wakeUp);
+
+    // "Start Minimized" option: persisted, shared between window menu and tray menu
+    QSettings settings(QSettings::NativeFormat, QSettings::UserScope,
+                       "Tokri", "Tokri");
+    const QString startMinimizedKey = QStringLiteral("startMinimized");
+    QAction *startMinimizedAction = tokriWindow.uiHandle()->actionStartMinimized;
+    startMinimizedAction->setChecked(settings.value(startMinimizedKey, false).toBool());
+    QObject::connect(startMinimizedAction, &QAction::toggled,
+                     startMinimizedAction, [startMinimizedKey](bool checked) {
+                         QSettings s(QSettings::NativeFormat, QSettings::UserScope,
+                                     "Tokri", "Tokri");
+                         s.setValue(startMinimizedKey, checked);
+                         Logger::instance().log() << "startMinimized=" << checked;
+                     });
+    menu->addSeparator();
+    menu->addAction(startMinimizedAction);
+    menu->addSeparator();
 #ifdef Q_OS_WIN
     menu->addAction("E&xit", &a, &QCoreApplication::quit);
 #else
@@ -398,7 +416,13 @@ int main(int argc, char *argv[])
 #endif
 
 
-    tokriWindow.show();
+    const bool startMinimized =
+        startMinimizedAction->isChecked()
+        || a.arguments().contains(QStringLiteral("--minimized"));
+    if (startMinimized)
+        Logger::instance().log() << "starting minimized to tray";
+    else
+        tokriWindow.show();
     applyTheme();
     int ret = a.exec();
 

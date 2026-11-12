@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 
 # include(FetchContent)
 
-project(Tokri VERSION 2026.09.19 LANGUAGES CXX)
+project(Tokri VERSION 2026.11.12 LANGUAGES CXX)
 
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)

@@ -1,17 +1,15 @@
 @echo off
 setlocal enabledelayedexpansion
 
-rem Check standard build directories
-if exist "build\Tokri.exe" (
-    set "EXE=build\Tokri.exe"
-) else if exist "build\Desktop_Qt_6_12_0_MSVC2022_64bit_Release\Tokri.exe" (
-    set "EXE=build\Desktop_Qt_6_12_0_MSVC2022_64bit_Release\Tokri.exe"
-) else if exist "build\Release\Tokri.exe" (
-    set "EXE=build\Release\Tokri.exe"
-) else (
+rem Pick the most recently built Tokri.exe from the standard build directories
+set "EXE="
+for /f "usebackq delims=" %%F in (`powershell -NoProfile -Command "$c = 'build\Tokri.exe','build\Desktop_Qt_6_12_0_MSVC2022_64bit_Release\Tokri.exe','build\Release\Tokri.exe' | Where-Object { Test-Path $_ }; if ($c) { (Get-Item $c | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName }"`) do set "EXE=%%F"
+
+if not defined EXE (
     echo Error: Tokri.exe not found. Please build the project first.
     exit /b 1
 )
+echo Using build: "%EXE%"
 
 set OUTDIR=dist\Windows
 if not exist "%OUTDIR%" mkdir "%OUTDIR%"
