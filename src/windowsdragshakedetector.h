@@ -19,14 +19,15 @@ public:
     ~WindowsDragShakeDetector() override;
 
 signals:
-    void shakeDetected();
+    // sourcePid: process owning the window the drag started in (0 if unknown).
+    void shakeDetected(quint32 sourcePid);
 
 private:
     static LRESULT CALLBACK mouseProc(int nCode, WPARAM wParam, LPARAM lParam);
 
     void workerLoop();
     void handleMove(int absoluteX);
-    void handleButton(bool pressed);
+    void handleButton(bool pressed, POINT pt);
 
     static WindowsDragShakeDetector *instance;
     static HHOOK mouseHook;
@@ -38,6 +39,7 @@ private:
     bool leftPressed = false;
     bool haveLastAbsoluteX = false;
     int lastAbsoluteX = 0;
+    DWORD dragSourcePid = 0;
 
     ShakeDetector detector;
 };

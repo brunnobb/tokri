@@ -77,12 +77,14 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
         src/drophandler.h src/drophandler.cpp
         src/textfile.h src/textfile.cpp
         src/filecontent.h src/filecontent.cpp
+        src/ignoredapps.h src/ignoredapps.cpp
         src/filepathprovider.h src/filepathprovider.cpp
         src/loghelpers.h
         src/sortfilterproxy.h src/sortfilterproxy.cpp
         src/thumbnailproxymodel.h src/thumbnailproxymodel.cpp
         src/thumbnaildelegate.h src/thumbnaildelegate.cpp
         src/thumbnaillayout.h
+        src/windowsizesettings.h
         src/nointernaldraglistview.h src/nointernaldraglistview.cpp
         src/standardnames.h
         src/shakedetector.h src/shakedetector.cpp
@@ -190,6 +192,7 @@ if(WIN32)
         dwmapi
         windowscodecs
         shell32
+        version
     )
 endif()
 

@@ -2,6 +2,7 @@
 #include "drophandler.h"
 #include "aboutwindow.h"
 #include "helpwindow.h"
+#include "ignoredapps.h"
 #include "loghelpers.h"
 #include "logwindow.h"
 #include "themeprovider.h"
@@ -12,6 +13,7 @@
 #include "standardnames.h"
 #include "standardpaths.h"
 #include "windowicons.h"
+#include "windowsizesettings.h"
 #include "fullscreenhelper.h"
 
 #ifdef Q_OS_WIN
@@ -100,6 +102,9 @@ int main(int argc, char *argv[])
 
     HelpWindow *helpWindow =
         new HelpWindow(tokriWindow.uiHandle()->actionStartMinimized, &tokriWindow);
+    tokriWindow.setDefaultSize(WindowSizeSettings::columns(), WindowSizeSettings::rows());
+    QObject::connect(helpWindow, &HelpWindow::defaultSizeChanged,
+                     &tokriWindow, &TokriWindow::setDefaultSize);
     const auto showHelpWindow = [helpWindow](HelpWindow::Tab tab) {
         helpWindow->setCurrentTab(tab);
         helpWindow->raise();
@@ -412,7 +417,25 @@ int main(int argc, char *argv[])
         interceptor,
         &WindowsDragShakeDetector::shakeDetected,
         &tokriWindow,
-        &TokriWindow::onShakeDetect,
+        [&tokriWindow](quint32 sourcePid) {
+            // Dragging out of Tokri itself is never ignored.
+            if (sourcePid != quint32(QCoreApplication::applicationPid())) {
+                const DragSourceApp source = DragSourceApp::fromProcessId(sourcePid);
+                Logger::instance().log() << "shake source pid=" << sourcePid
+                                         << "app=" << source.fileName
+                                         << "path=" << source.path;
+                if (source.isValid()) {
+                    IgnoredApps::instance().setLastSource(source);
+                    if (IgnoredApps::instance().contains(source.fileName)) {
+                        Logger::instance().log()
+                            << "Shake ignored: app is on the ignore list"
+                            << source.fileName;
+                        return;
+                    }
+                }
+            }
+            tokriWindow.onShakeDetect();
+        },
         Qt::QueuedConnection
         );
 #endif

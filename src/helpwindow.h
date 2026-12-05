@@ -21,9 +21,15 @@ public:
 
     void setCurrentTab(Tab tab);
 
+signals:
+    // Emitted when the user picks a new default basket size (in tiles).
+    void defaultSizeChanged(double columns, double rows);
+
 private:
     QWidget *createShortcutsTab();
     QWidget *createSettingsTab(QAction *startMinimizedAction);
+    QWidget *createIgnoredAppsGroup(QWidget *parent);
+    QWidget *createWindowSizeGroup(QWidget *parent);
 
     QTabWidget *mTabs = nullptr;
 };

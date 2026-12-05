@@ -58,10 +58,10 @@ LRESULT CALLBACK WindowsDragShakeDetector::mouseProc(int nCode, WPARAM wParam, L
                 instance->handleMove(hookStruct->pt.x);
             break;
         case WM_LBUTTONDOWN:
-            instance->handleButton(true);
+            instance->handleButton(true, hookStruct->pt);
             break;
         case WM_LBUTTONUP:
-            instance->handleButton(false);
+            instance->handleButton(false, hookStruct->pt);
             break;
         default:
             break;
@@ -82,12 +82,23 @@ void WindowsDragShakeDetector::handleMove(int absoluteX)
         return;
 
     if (detector.feed(dx))
-        emit shakeDetected();
+        emit shakeDetected(quint32(dragSourcePid));
 }
 
-void WindowsDragShakeDetector::handleButton(bool pressed)
+void WindowsDragShakeDetector::handleButton(bool pressed, POINT pt)
 {
     leftPressed = pressed;
+    if (pressed) {
+        // Focus doesn't change during a drag, so the window under the cursor
+        // at button-down is the drag source. Only the PID is captured here
+        // (cheap); the executable is resolved on the GUI thread on shake.
+        dragSourcePid = 0;
+        if (HWND hwnd = WindowFromPoint(pt)) {
+            if (HWND root = GetAncestor(hwnd, GA_ROOT))
+                hwnd = root;
+            GetWindowThreadProcessId(hwnd, &dragSourcePid);
+        }
+    }
     if (!pressed) {
         detector.reset();
         haveLastAbsoluteX = false;

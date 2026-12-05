@@ -31,6 +31,10 @@ public:
     void sleep();
     void wakeUp();
 
+    // Resize the basket to fit `columns` x `rows` thumbnail tiles
+    // (halves allowed, e.g. 2.5 rows). Used as the default window size.
+    void setDefaultSize(double columns, double rows);
+
 public slots:
     void applyTheme();
     void setChromeVisible(bool visible);
@@ -61,7 +65,7 @@ private:
     Ui::TokriWindow *ui;
 
     void init();
-    void applyColumnSizing();
+    void applyDefaultSize();
     void moveNearCursor();
     void openItem(QString filePath);
     QList<QUrl> selectedUrls() const;
@@ -76,6 +80,8 @@ private:
 #endif
 
     bool mChromeVisible = false;
+    double mDefaultColumns = 3.0;
+    double mDefaultRows = 2.0;
     bool mAltKeyPressedAlone = false;
     QPoint mDragPosition;
     QTimer mInactivityTimer;

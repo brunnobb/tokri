@@ -147,7 +147,7 @@ TokriWindow::TokriWindow(QWidget *parent)
     ui->listView->setDropIndicatorShown(false);
     ui->listView->setContextMenuPolicy(Qt::CustomContextMenu);
 
-    applyColumnSizing();
+    applyDefaultSize();
 
     // Small "i" button floating in the bottom-right corner of the basket:
     // opens the shortcuts / settings window.
@@ -340,7 +340,15 @@ void TokriWindow::init()
     }
 }
 
-void TokriWindow::applyColumnSizing()
+void TokriWindow::setDefaultSize(double columns, double rows)
+{
+    mDefaultColumns = columns;
+    mDefaultRows = rows;
+    Logger::instance().log() << "defaultSize columns=" << columns << "rows=" << rows;
+    applyDefaultSize();
+}
+
+void TokriWindow::applyDefaultSize()
 {
     using namespace ThumbnailLayout;
 
@@ -350,10 +358,24 @@ void TokriWindow::applyColumnSizing()
 
     const int scrollBar =
         ui->listView->verticalScrollBar()->sizeHint().width();
+    const int tileHeight =
+        TileHeight(ui->listView->fontMetrics().height());
 
-    const int width = MinViewportWidth + scrollBar + TileGap + left + right;
-    setMinimumWidth(width);
-    resize(width, height());
+    // Space around the list view: margins, header bar (or menu bar when the
+    // window chrome is shown) and the layout spacing between them.
+    const int spacing = ui->centralwidget->layout()->spacing();
+    const int header = mChromeVisible
+        ? (ui->menuBar ? ui->menuBar->sizeHint().height() : 0)
+        : (mHeaderBar ? mHeaderBar->height() : 0);
+
+    const auto horizontalChrome = scrollBar + TileGap + left + right;
+    const int width = qRound(mDefaultColumns * TileWidth) + 1 + horizontalChrome;
+    const int height = qRound(mDefaultRows * tileHeight) + TileGap
+                       + top + bottom + header + spacing;
+
+    // Allow shrinking down to a single column.
+    setMinimumWidth(TileWidth + 1 + horizontalChrome);
+    resize(width, height);
 }
 
 void TokriWindow::moveNearCursor()
