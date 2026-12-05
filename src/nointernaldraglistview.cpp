@@ -1,9 +1,13 @@
 #include "nointernaldraglistview.h"
 
+#include "filecontent.h"
 #include "loghelpers.h"
 #include "themeprovider.h"
 
+#include <QDrag>
 #include <QDragEnterEvent>
+#include <QFileInfo>
+#include <QFileSystemModel>
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QPainterPath>
@@ -52,6 +56,14 @@ void NoInternalDragListView::startDrag(Qt::DropActions supportedActions)
     log.push("startDrag");
 
     const Qt::KeyboardModifiers mods = QGuiApplication::keyboardModifiers();
+
+    // Shift+drag drags the file *content* (text or image) instead of the
+    // file, so it can be dropped into text fields, chat apps, etc.
+    if (mods.testFlag(Qt::ShiftModifier) && startContentDrag()) {
+        log.pop();
+        return;
+    }
+
 #ifdef Q_OS_MACOS
     const bool forceCopy = mods.testFlag(Qt::AltModifier);
 #else
@@ -81,6 +93,50 @@ void NoInternalDragListView::startDrag(Qt::DropActions supportedActions)
     QListView::startDrag(supportedActions);
 
     log.pop();
+}
+
+bool NoInternalDragListView::startContentDrag()
+{
+    Logger &log = Logger::instance();
+
+    QStringList paths;
+    const QModelIndexList selected = selectionModel()
+                                         ? selectionModel()->selectedIndexes()
+                                         : QModelIndexList();
+    for (const QModelIndex &idx : selected) {
+        const QFileInfo fi = idx.data(QFileSystemModel::FileInfoRole).value<QFileInfo>();
+        if (fi.isFile())
+            paths.append(fi.absoluteFilePath());
+    }
+
+    // Read synchronously: the drag needs its data now. FileContent caps the
+    // file size, and basket items are typically small snippets/images.
+    const FileContent content = FileContent::load(paths);
+    QMimeData *mime = content.toMimeData();
+    log.log() << "content drag paths=" << paths.size()
+              << "textChars=" << content.text.size()
+              << "image=" << content.image.size();
+    if (!mime) {
+        log.log() << "no text/image content, falling back to file drag";
+        return false;
+    }
+
+    auto *drag = new QDrag(this);
+    drag->setMimeData(mime);
+
+    const QModelIndex current = currentIndex().isValid() && selected.contains(currentIndex())
+                                    ? currentIndex()
+                                    : (selected.isEmpty() ? QModelIndex() : selected.first());
+    const QIcon icon = current.data(Qt::DecorationRole).value<QIcon>();
+    if (!icon.isNull()) {
+        const QPixmap pm = icon.pixmap(iconSize(), devicePixelRatioF());
+        drag->setPixmap(pm);
+        drag->setHotSpot(QPoint(pm.width(), pm.height()) / (2 * pm.devicePixelRatio()));
+    }
+
+    const Qt::DropAction result = drag->exec(Qt::CopyAction, Qt::CopyAction);
+    log.log() << "content drag result=" << result;
+    return true;
 }
 
 QItemSelectionModel::SelectionFlags

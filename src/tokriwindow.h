@@ -9,6 +9,7 @@
 #include <QListView>
 #include <QMainWindow>
 #include <QMimeData>
+#include <QStringList>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
@@ -39,11 +40,13 @@ public slots:
     void deleteSelection();
     void renameSelection();
     void copySelection();
+    void copySelectionContent();
     void openSelection();
     void selectAll();
 
 signals:
     void pasteRequested();
+    void infoRequested();
     void themeChanged(bool isDark);
 
 protected:
@@ -62,6 +65,9 @@ private:
     void moveNearCursor();
     void openItem(QString filePath);
     QList<QUrl> selectedUrls() const;
+    QStringList selectedPaths() const;
+    bool selectionHasContent() const;
+    void positionInfoButton();
     void setWindowButtonsVisible(bool visible);
     void onInactivityTimeout();
 
@@ -77,5 +83,6 @@ private:
     QWidget *mHeaderBar = nullptr;
     QFrame *mDragHandle = nullptr;
     QToolButton *mCloseButton = nullptr;
+    QToolButton *mInfoButton = nullptr;
 };
 #endif // TOKRIWINDOW_H

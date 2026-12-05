@@ -98,15 +98,20 @@ int main(int argc, char *argv[])
                          logWindow->activateWindow();
                      });
 
-    HelpWindow *helpWindow = new HelpWindow(&tokriWindow);
+    HelpWindow *helpWindow =
+        new HelpWindow(tokriWindow.uiHandle()->actionStartMinimized, &tokriWindow);
+    const auto showHelpWindow = [helpWindow](HelpWindow::Tab tab) {
+        helpWindow->setCurrentTab(tab);
+        helpWindow->raise();
+        helpWindow->activateWindow();
+        helpWindow->exec();
+    };
     QAction *helpAction = tokriWindow.uiHandle()->actionHelp;
     helpAction->setShortcut(QKeySequence(Qt::Key_F1));
-    QObject::connect(helpAction, &QAction::triggered,
-                     helpWindow, [helpWindow] {
-                         helpWindow->raise();
-                         helpWindow->activateWindow();
-                         helpWindow->exec();
-                     });
+    QObject::connect(helpAction, &QAction::triggered, helpWindow,
+                     [showHelpWindow] { showHelpWindow(HelpWindow::ShortcutsTab); });
+    QObject::connect(&tokriWindow, &TokriWindow::infoRequested, helpWindow,
+                     [showHelpWindow] { showHelpWindow(HelpWindow::ShortcutsTab); });
 
     AboutWindow *aboutWindow = new AboutWindow(&tokriWindow);
     QAction *aboutAction = tokriWindow.uiHandle()->actionAbout;
@@ -228,6 +233,13 @@ int main(int argc, char *argv[])
     QObject::connect(copyAction, &QAction::triggered,
                      &tokriWindow, &TokriWindow::copySelection);
 
+    QAction *copyContentAction = new QAction(&tokriWindow);
+    copyContentAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C));
+    tokriWindow.addAction(copyContentAction);
+    copyContentAction->setEnabled(false);
+    QObject::connect(copyContentAction, &QAction::triggered,
+                     &tokriWindow, &TokriWindow::copySelectionContent);
+
     QAction *openAction = new QAction(&tokriWindow);
 #ifdef Q_OS_MACOS
     openAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_O));
@@ -306,8 +318,9 @@ int main(int argc, char *argv[])
         thumbnailProxy->mapFromSource(rootIndex)));
 
     const auto updateSelectionActions =
-        [copyAction, deleteAction, openAction, renameAction](int count) {
+        [copyAction, copyContentAction, deleteAction, openAction, renameAction](int count) {
             copyAction->setEnabled(count > 0);
+            copyContentAction->setEnabled(count > 0);
             deleteAction->setEnabled(count > 0);
             openAction->setEnabled(count > 0);
             renameAction->setEnabled(count == 1);

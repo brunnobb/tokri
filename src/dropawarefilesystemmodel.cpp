@@ -2,6 +2,9 @@
 
 #include "loghelpers.h"
 #include "textfile.h"
+#ifdef Q_OS_WIN
+#include "windowsfiledragmime.h"
+#endif
 
 #include <QFileInfo>
 #include <QUrl>
@@ -41,6 +44,10 @@ Qt::ItemFlags DropAwareFileSystemModel::flags(const QModelIndex &index) const  {
 
 bool DropAwareFileSystemModel::isPasteable(const QMimeData *data)
 {
+#ifdef Q_OS_WIN
+    if (!WindowsFileDragMime::localFileUrls(data).isEmpty())
+        return true;
+#endif
     return data && (data->hasUrls()
                     || data->hasImage()
                     || data->hasText()
@@ -82,7 +89,18 @@ bool DropAwareFileSystemModel::dropMimeData(const QMimeData *data,
         return false;
     }
 
-    QMimeData *copy = cloneMimeData(data);
+    QMimeData *copy = nullptr;
+#ifdef Q_OS_WIN
+    // Tokri's own clipboard (Ctrl+C in the basket) only carries the private
+    // CF_HDROP format; turn it back into plain file URLs for DropHandler.
+    const QList<QUrl> ownFiles = WindowsFileDragMime::localFileUrls(data);
+    if (!ownFiles.isEmpty()) {
+        copy = new QMimeData;
+        copy->setUrls(ownFiles);
+    }
+#endif
+    if (!copy)
+        copy = cloneMimeData(data);
     log.log() << "cloned formats=" << copy->formats();
 
     if (mDropReceiver) {
@@ -146,6 +164,20 @@ QMimeData* DropAwareFileSystemModel::mimeData(const QModelIndexList &indexes) co
     }
 
     const QList<QUrl> urls = mime->urls();
+
+#ifdef Q_OS_WIN
+    // Expose basket items as a pure CF_HDROP file drag (like Explorer).
+    // Qt would otherwise also publish a file:// URL, which WebView2 targets
+    // such as the new Outlook insert as a blocked link instead of attaching.
+    if (QMimeData *fileDrag = WindowsFileDragMime::createFileDragMimeData(urls)) {
+        delete mime;
+        log.log() << "drag-out indexes=" << indexes.size()
+                  << "windows CF_HDROP files=" << urls.size();
+        log.pop();
+        return fileDrag;
+    }
+#endif
+
     if (!urls.isEmpty()) {
         // Ensure text/plain is populated for drop targets that don't read text/uri-list
         // (such as text fields, web forms, terminals, and generic drop zones).

@@ -30,6 +30,7 @@ signals:
     void visibleCountChanged(int count);
 
 private:
+    bool startContentDrag();
     void emitVisibleCount();
     void setDragHovering(bool hovering);
     void drawEmptyState(QPainter &p);

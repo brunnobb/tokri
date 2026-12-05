@@ -1,6 +1,7 @@
 #include "tokriwindow.h"
 #include "./ui_tokriwindow.h"
 #include "dropawarefilesystemmodel.h"
+#include "filecontent.h"
 #include "filereveal.h"
 #include "fullscreenhelper.h"
 #include "loghelpers.h"
@@ -9,7 +10,12 @@
 #include "thumbnaildelegate.h"
 #include "thumbnaillayout.h"
 #include "windowicons.h"
+#ifdef Q_OS_WIN
+#include "windowsfiledragmime.h"
+#endif
 #include <QDir>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QMenu>
 #include <QCloseEvent>
 #include <QDesktopServices>
@@ -143,6 +149,17 @@ TokriWindow::TokriWindow(QWidget *parent)
 
     applyColumnSizing();
 
+    // Small "i" button floating in the bottom-right corner of the basket:
+    // opens the shortcuts / settings window.
+    mInfoButton = new QToolButton(ui->listView);
+    mInfoButton->setFixedSize(20, 20);
+    mInfoButton->setText(QStringLiteral("i"));
+    mInfoButton->setCursor(Qt::PointingHandCursor);
+    mInfoButton->setFocusPolicy(Qt::NoFocus);
+    mInfoButton->setToolTip(tr("Shortcuts & settings"));
+    connect(mInfoButton, &QToolButton::clicked, this, &TokriWindow::infoRequested);
+    positionInfoButton();
+
     connect(ui->listView, &QWidget::customContextMenuRequested, this,
             [this](const QPoint &pos) {
                 Logger &log = Logger::instance();
@@ -158,11 +175,14 @@ TokriWindow::TokriWindow(QWidget *parent)
 
                 QAction *open = nullptr, *reveal = nullptr, *rename = nullptr;
                 QAction *copy = nullptr, *del = nullptr, *selectAll = nullptr;
-                QAction *paste = nullptr;
+                QAction *paste = nullptr, *copyContent = nullptr;
 
                 if (count > 0) {
                     open = menu.addAction("&Open");
                     copy = menu.addAction("&Copy");
+                    copyContent = menu.addAction("Copy co&ntent");
+                    copyContent->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C));
+                    copyContent->setEnabled(selectionHasContent());
 #ifdef Q_OS_WIN
                     del  = menu.addAction("&Delete");
 #else
@@ -230,6 +250,12 @@ TokriWindow::TokriWindow(QWidget *parent)
 
                 if (chosen == copy) {
                     copySelection();
+                    log.pop();
+                    return;
+                }
+
+                if (chosen == copyContent) {
+                    copySelectionContent();
                     log.pop();
                     return;
                 }
@@ -478,10 +504,69 @@ void TokriWindow::copySelection()
     const QList<QUrl> urls = selectedUrls();
     log.log() << "urls=" << urls;
     if (!urls.isEmpty()) {
-        auto *mime = new QMimeData;
-        mime->setUrls(urls);
+        QMimeData *mime = nullptr;
+#ifdef Q_OS_WIN
+        // Publish a plain file list (CF_HDROP), like Explorer's Copy, so
+        // WebView2 apps such as the new Outlook attach the files instead of
+        // pasting a blocked file:// link. Pasting back into Tokri still works:
+        // DropAwareFileSystemModel understands this format.
+        mime = WindowsFileDragMime::createFileDragMimeData(urls);
+#endif
+        if (!mime) {
+            mime = new QMimeData;
+            mime->setUrls(urls);
+        }
         QGuiApplication::clipboard()->setMimeData(mime);
     }
+
+    log.pop();
+}
+
+QStringList TokriWindow::selectedPaths() const
+{
+    QStringList paths;
+    for (const QUrl &url : selectedUrls())
+        paths.append(url.toLocalFile());
+    return paths;
+}
+
+bool TokriWindow::selectionHasContent() const
+{
+    for (const QString &path : selectedPaths()) {
+        if (FileContent::hasReadableContent(path))
+            return true;
+    }
+    return false;
+}
+
+void TokriWindow::copySelectionContent()
+{
+    Logger &log = Logger::instance();
+    log.push("copySelectionContent");
+
+    const QStringList paths = selectedPaths();
+    log.log() << "paths=" << paths;
+    if (paths.isEmpty()) {
+        log.pop();
+        return;
+    }
+
+    // Read off the GUI thread; only touch the clipboard back on it.
+    auto *watcher = new QFutureWatcher<FileContent>(this);
+    connect(watcher, &QFutureWatcher<FileContent>::finished, this, [watcher] {
+        const FileContent content = watcher->result();
+        watcher->deleteLater();
+
+        Logger &log = Logger::instance();
+        if (QMimeData *mime = content.toMimeData()) {
+            QGuiApplication::clipboard()->setMimeData(mime);
+            log.log() << "copied content textChars=" << content.text.size()
+                      << "image=" << content.image.size();
+        } else {
+            log.log() << "no text or image content to copy";
+        }
+    });
+    watcher->setFuture(QtConcurrent::run([paths] { return FileContent::load(paths); }));
 
     log.pop();
 }
@@ -652,8 +737,25 @@ void TokriWindow::onInactivityTimeout()
     sleep();
 }
 
+void TokriWindow::positionInfoButton()
+{
+    if (!mInfoButton)
+        return;
+
+    constexpr int margin = 6;
+    const QRect vp = ui->listView->viewport()->geometry();
+    mInfoButton->move(vp.right() - mInfoButton->width() - margin + 1,
+                      vp.bottom() - mInfoButton->height() - margin + 1);
+    mInfoButton->raise();
+}
+
 bool TokriWindow::eventFilter(QObject *watched, QEvent *event)
 {
+    if (event->type() == QEvent::Resize && ui->listView
+        && (watched == ui->listView || watched == ui->listView->viewport())) {
+        positionInfoButton();
+    }
+
     QWidget *widget = qobject_cast<QWidget *>(watched);
     if (widget && (widget == this || this->isAncestorOf(widget))) {
         // Drag window by clicking and dragging on mHeaderBar (the top drag area)
@@ -753,6 +855,26 @@ void TokriWindow::applyTheme()
 
     if (ui->menuView)
         ui->menuView->setPalette(pal);
+
+    if (mInfoButton) {
+        mInfoButton->setStyleSheet(QStringLiteral(
+            "QToolButton {"
+            "  background-color: %1;"
+            "  color: %2;"
+            "  border-radius: 10px;"
+            "  border: none;"
+            "  font-family: Georgia, serif;"
+            "  font-size: 12px;"
+            "  font-weight: bold;"
+            "  font-style: italic;"
+            "}"
+            "QToolButton:hover { background-color: %3; color: #ffffff; }"
+            "QToolButton:pressed { background-color: %4; color: #ffffff; }")
+            .arg(dark ? "rgba(255, 255, 255, 0.15)" : "rgba(0, 0, 0, 0.08)",
+                 dark ? "#cccccc" : "#444444",
+                 dark ? "rgba(82, 155, 255, 0.85)" : "rgba(56, 132, 255, 0.85)",
+                 dark ? "rgba(60, 120, 220, 0.95)" : "rgba(40, 105, 220, 0.95)"));
+    }
 
     if (mCloseButton) {
         if (dark) {
