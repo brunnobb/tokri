@@ -26,3 +26,9 @@ v2026.12.05
 - New (i) button opens a Shortcuts & Settings window
 - Windows: ignore list for apps whose shake-drags should not summon Tokri (games, drawing apps, IDEs), with the last shake source shown in Settings
 - Basket size settings
+
+v2026.12.20
+- Linux: shaking while dragging with touchpad tap-and-drag now opens Tokri (previously only a physical button press counted as a drag)
+- Linux (KDE Plasma): ignore list for apps whose shake-drags should not open Tokri, with the last shake source shown in Settings; apps are matched by their .desktop id and can be added from their .desktop file
+- Linux (KDE Plasma): fullscreen apps now block the shake on Wayland too, using KWin's window state
+- Flatpak: new permissions to talk to KWin (`org.kde.KWin`) and own `com.ysuraj.Tokri` on the session bus
