@@ -13,6 +13,7 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
 #include <QListWidget>
 #include <QMessageBox>
@@ -228,13 +229,7 @@ QWidget *HelpWindow::createIgnoredAppsGroup(QWidget *parent)
     auto *layout = new QVBoxLayout(group);
     layout->setSpacing(8);
 
-    auto *description = new QLabel(
-        IgnoredApps::isSupported()
-            ? tr("Shaking while dragging in these apps won't open Tokri. "
-                 "Useful for games, drawing apps and IDEs.")
-            : tr("Shaking while dragging in these apps won't open Tokri. "
-                 "Only available on Windows for now."),
-        group);
+    auto *description = new QLabel(group);
     description->setWordWrap(true);
     layout->addWidget(description);
 
@@ -266,9 +261,24 @@ QWidget *HelpWindow::createIgnoredAppsGroup(QWidget *parent)
     const auto iconFor = [](const QString &fileName) {
         static QFileIconProvider provider;
         const DragSourceApp last = IgnoredApps::instance().lastSource();
-        if (last.fileName.compare(fileName, Qt::CaseInsensitive) == 0
-            && QFileInfo::exists(last.path))
-            return provider.icon(QFileInfo(last.path));
+        if (last.fileName.compare(fileName, Qt::CaseInsensitive) == 0) {
+            if (!last.iconName.isEmpty()) {
+                // .desktop Icon= is either a theme name or an absolute path.
+                const QIcon icon = QFileInfo(last.iconName).isAbsolute()
+                                       ? QIcon(last.iconName)
+                                       : QIcon::fromTheme(last.iconName);
+                if (!icon.isNull())
+                    return icon;
+            }
+            if (QFileInfo::exists(last.path)
+                && !last.path.endsWith(QLatin1String(".desktop")))
+                return provider.icon(QFileInfo(last.path));
+        }
+#ifdef Q_OS_LINUX
+        const QIcon themed = QIcon::fromTheme(fileName);
+        if (!themed.isNull())
+            return themed;
+#endif
         return provider.icon(QFileIconProvider::File);
     };
 
@@ -299,12 +309,19 @@ QWidget *HelpWindow::createIgnoredAppsGroup(QWidget *parent)
 
     // Ignoring Explorer would disable shakes for the most common drag source.
     const auto confirmAdd = [this](const QString &fileName) {
-        if (fileName.compare(QStringLiteral("explorer.exe"), Qt::CaseInsensitive) == 0) {
+        static const QStringList fileManagers = {
+            QStringLiteral("explorer.exe"),      // Windows Explorer and desktop
+            QStringLiteral("plasmashell"),       // KDE Plasma desktop
+            QStringLiteral("org.kde.plasmashell"),
+            QStringLiteral("org.kde.dolphin"),   // KDE file manager
+            QStringLiteral("dolphin"),
+        };
+        if (fileManagers.contains(fileName, Qt::CaseInsensitive)) {
             const auto answer = QMessageBox::warning(
-                this, tr("Ignore File Explorer?"),
-                tr("Most file drags start in File Explorer and on the desktop. "
-                   "Ignoring explorer.exe will stop Tokri from opening for "
-                   "them.\n\nIgnore it anyway?"),
+                this, tr("Ignore the file manager?"),
+                tr("Most file drags start in the file manager and on the desktop. "
+                   "Ignoring %1 will stop Tokri from opening for "
+                   "them.\n\nIgnore it anyway?").arg(fileName),
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
             if (answer != QMessageBox::Yes)
                 return;
@@ -317,11 +334,26 @@ QWidget *HelpWindow::createIgnoredAppsGroup(QWidget *parent)
     });
 
     connect(addButton, &QPushButton::clicked, group, [this, confirmAdd] {
+#ifdef Q_OS_LINUX
+        // Apps are matched by their .desktop id (e.g. org.kde.krita).
+        QString startDir = QStringLiteral("/usr/share/applications");
+        if (!QFileInfo::exists(startDir))
+            startDir.clear();
+        const QString path = QFileDialog::getOpenFileName(
+            this, tr("Choose an app to ignore"), startDir,
+            tr("Applications (*.desktop);;All files (*)"));
+        if (path.isEmpty())
+            return;
+        const QFileInfo info(path);
+        confirmAdd(info.suffix() == QLatin1String("desktop") ? info.completeBaseName()
+                                                             : info.fileName());
+#else
         const QString path = QFileDialog::getOpenFileName(
             this, tr("Choose an app to ignore"), QString(),
             tr("Programs (*.exe);;All files (*)"));
         if (!path.isEmpty())
             confirmAdd(QFileInfo(path).fileName());
+#endif
     });
 
     connect(removeButton, &QPushButton::clicked, group, [list] {
@@ -349,13 +381,33 @@ QWidget *HelpWindow::createIgnoredAppsGroup(QWidget *parent)
     refreshList();
     refreshLast();
 
-    if (!IgnoredApps::isSupported()) {
+    const auto applySupport = [group, description, list, removeButton, refreshLast] {
+        const bool supported = IgnoredApps::isSupported();
+#ifdef Q_OS_LINUX
+        description->setText(
+            supported ? tr("Shaking while dragging in these apps won't open Tokri. "
+                           "Useful for games, drawing apps and IDEs.")
+                      : tr("Shaking while dragging in these apps won't open Tokri. "
+                           "On Linux this needs KDE Plasma."));
+#else
+        description->setText(
+            supported ? tr("Shaking while dragging in these apps won't open Tokri. "
+                           "Useful for games, drawing apps and IDEs.")
+                      : tr("Shaking while dragging in these apps won't open Tokri. "
+                           "Only available on Windows for now."));
+#endif
         // Grey out everything but keep the description readable.
         for (QWidget *w : group->findChildren<QWidget *>())
             if (w != description)
-                w->setEnabled(false);
-        group->setEnabled(false);
-    }
+                w->setEnabled(supported);
+        group->setEnabled(supported);
+        if (supported) {
+            removeButton->setEnabled(!list->selectedItems().isEmpty());
+            refreshLast(); // restores the Ignore button state
+        }
+    };
+    connect(&ignored, &IgnoredApps::supportChanged, group, applySupport);
+    applySupport();
 
     return group;
 }

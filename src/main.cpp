@@ -21,6 +21,7 @@
 #endif
 
 #ifdef Q_OS_LINUX
+#include "linuxactivewindow.h"
 #include "linuxdragshakedetector.h"
 #endif
 
@@ -154,6 +155,12 @@ int main(int argc, char *argv[])
         });
     }
 
+#ifdef Q_OS_LINUX
+    // Only the running instance tracks the active window (a second instance
+    // exits above and must not replace the primary's KWin script).
+    if (LinuxActiveWindow::instance().start())
+        IgnoredApps::instance().refreshSupport();
+#endif
 
     const auto getTrayIcon = [] {
         QPixmap pm(":/tray.png");
@@ -406,7 +413,26 @@ int main(int argc, char *argv[])
         interceptor,
         &LinuxDragShakeDetector::shakeDetected,
         &tokriWindow,
-        &TokriWindow::onShakeDetect,
+        [&tokriWindow] {
+            const LinuxActiveWindow &active = LinuxActiveWindow::instance();
+            // Dragging out of Tokri itself is never ignored.
+            if (active.isAvailable() && !active.isSelf()) {
+                const DragSourceApp source = active.currentSourceApp();
+                Logger::instance().log() << "shake source app=" << source.fileName
+                                         << "aliases=" << source.aliases
+                                         << "path=" << source.path;
+                if (source.isValid()) {
+                    IgnoredApps::instance().setLastSource(source);
+                    if (IgnoredApps::instance().matches(source)) {
+                        Logger::instance().log()
+                            << "Shake ignored: app is on the ignore list"
+                            << source.fileName;
+                        return;
+                    }
+                }
+            }
+            tokriWindow.onShakeDetect();
+        },
         Qt::QueuedConnection
         );
 #endif
@@ -426,7 +452,7 @@ int main(int argc, char *argv[])
                                          << "path=" << source.path;
                 if (source.isValid()) {
                     IgnoredApps::instance().setLastSource(source);
-                    if (IgnoredApps::instance().contains(source.fileName)) {
+                    if (IgnoredApps::instance().matches(source)) {
                         Logger::instance().log()
                             << "Shake ignored: app is on the ignore list"
                             << source.fileName;

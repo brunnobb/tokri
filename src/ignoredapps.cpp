@@ -11,12 +11,17 @@
 #include <windows.h>
 #endif
 
+#ifdef Q_OS_LINUX
+#include "linuxactivewindow.h"
+#endif
+
 namespace {
 
 const QString kIgnoredAppsKey = QStringLiteral("ignoredApps");
 const QString kLastSourceFileKey = QStringLiteral("lastShakeSource/fileName");
 const QString kLastSourceNameKey = QStringLiteral("lastShakeSource/displayName");
 const QString kLastSourcePathKey = QStringLiteral("lastShakeSource/path");
+const QString kLastSourceIconKey = QStringLiteral("lastShakeSource/iconName");
 
 // Same store as the other Tokri settings (see main.cpp).
 #define TOKRI_SETTINGS(var)     QSettings var(QSettings::NativeFormat, QSettings::UserScope,                   QStringLiteral("Tokri"), QStringLiteral("Tokri"))
@@ -102,6 +107,8 @@ bool IgnoredApps::isSupported()
 {
 #ifdef Q_OS_WIN
     return true;
+#elif defined(Q_OS_LINUX)
+    return LinuxActiveWindow::instance().isAvailable();
 #else
     return false;
 #endif
@@ -118,11 +125,23 @@ IgnoredApps::IgnoredApps()
     mLastSource.fileName = s.value(kLastSourceFileKey).toString();
     mLastSource.displayName = s.value(kLastSourceNameKey).toString();
     mLastSource.path = s.value(kLastSourcePathKey).toString();
+    mLastSource.iconName = s.value(kLastSourceIconKey).toString();
 }
 
 bool IgnoredApps::contains(const QString &fileName) const
 {
     return mApps.contains(normalized(fileName));
+}
+
+bool IgnoredApps::matches(const DragSourceApp &app) const
+{
+    if (contains(app.fileName))
+        return true;
+    for (const QString &alias : app.aliases) {
+        if (contains(alias))
+            return true;
+    }
+    return false;
 }
 
 void IgnoredApps::add(const QString &fileName)
@@ -150,7 +169,8 @@ void IgnoredApps::setLastSource(const DragSourceApp &app)
 {
     if (!app.isValid())
         return;
-    if (app.path == mLastSource.path && app.displayName == mLastSource.displayName)
+    if (app.fileName == mLastSource.fileName && app.path == mLastSource.path
+        && app.displayName == mLastSource.displayName && app.iconName == mLastSource.iconName)
         return;
 
     mLastSource = app;
@@ -158,6 +178,7 @@ void IgnoredApps::setLastSource(const DragSourceApp &app)
     s.setValue(kLastSourceFileKey, app.fileName);
     s.setValue(kLastSourceNameKey, app.displayName);
     s.setValue(kLastSourcePathKey, app.path);
+    s.setValue(kLastSourceIconKey, app.iconName);
     emit lastSourceChanged();
 }
 

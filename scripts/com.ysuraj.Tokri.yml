@@ -14,6 +14,9 @@ finish-args:
   - --device=input
   - --filesystem=home
   - --talk-name=org.kde.StatusNotifierWatcher
+  # Active-window tracking on KDE (per-app ignore list, fullscreen detection)
+  - --talk-name=org.kde.KWin
+  - --own-name=com.ysuraj.Tokri
 modules:
   - name: Tokri
     buildsystem: cmake-ninja

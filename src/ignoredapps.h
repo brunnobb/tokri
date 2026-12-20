@@ -8,9 +8,11 @@
 // The application a shake-drag started in.
 struct DragSourceApp
 {
-    QString fileName;    // e.g. "krita.exe" — what the ignore list matches on
-    QString displayName; // e.g. "Krita" (file description, or the file name)
-    QString path;        // full executable path, used for the icon
+    QString fileName;    // e.g. "krita.exe" or "org.kde.krita" — what the ignore list matches on
+    QString displayName; // e.g. "Krita" (file description, .desktop Name, or the file name)
+    QString path;        // full executable or .desktop path, used for the icon
+    QString iconName;    // Linux: theme icon name (or absolute path) from the .desktop file
+    QStringList aliases; // other names that also match (e.g. the window class); not persisted
 
     bool isValid() const { return !fileName.isEmpty(); }
 
@@ -35,8 +37,14 @@ public:
 
     QStringList list() const { return mApps; }
     bool contains(const QString &fileName) const;
+    // True when the app or any of its aliases is on the list.
+    bool matches(const DragSourceApp &app) const;
     void add(const QString &fileName);
     void remove(const QString &fileName);
+
+    // Call when isSupported() may have changed (e.g. after the Linux
+    // active-window tracker started).
+    void refreshSupport() { emit supportChanged(); }
 
     DragSourceApp lastSource() const { return mLastSource; }
     void setLastSource(const DragSourceApp &app);
@@ -44,6 +52,7 @@ public:
 signals:
     void changed();
     void lastSourceChanged();
+    void supportChanged();
 
 private:
     IgnoredApps();

@@ -45,6 +45,8 @@ set(PROJECT_SOURCES
 set(LINUX_SOURCES "")
 if (UNIX AND NOT APPLE)
     list(APPEND LINUX_SOURCES
+        src/linuxactivewindow.h
+        src/linuxactivewindow.cpp
         src/linuxdragshakedetector.h
         src/linuxdragshakedetector.cpp
     )

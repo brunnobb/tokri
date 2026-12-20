@@ -15,6 +15,10 @@
 #include <CoreGraphics/CoreGraphics.h>
 #endif
 
+#ifdef Q_OS_LINUX
+#include "linuxactivewindow.h"
+#endif
+
 #if defined(Q_OS_LINUX) && defined(TOKRI_HAVE_DBUS)
 #include <QDBusConnection>
 #include <QDBusInterface>
@@ -345,11 +349,20 @@ static bool isLinuxFullscreenOrGaming(QWidget *selfWindow)
     if (isGameModeActive())
         return true;
 
-    // 2. Check GNOME Shell active window fullscreen status
+    // 2. KDE Plasma: KWin reports the active window's fullscreen state
+    //    (works for native Wayland apps, which the X11 check below can't see)
+    const LinuxActiveWindow &active = LinuxActiveWindow::instance();
+    if (active.isAvailable() && active.current().fullScreen && !active.isSelf()) {
+        Logger::instance().log() << "KWin active window is fullscreen:"
+                                 << active.current().resourceClass;
+        return true;
+    }
+
+    // 3. Check GNOME Shell active window fullscreen status
     if (isGnomeFullscreenActive())
         return true;
 
-    // 3. Check X11 EWMH active window fullscreen status (KDE, XFCE, tiling WMs, etc.)
+    // 4. Check X11 EWMH active window fullscreen status (KDE, XFCE, tiling WMs, etc.)
     if (isX11FullscreenActive())
         return true;
 
