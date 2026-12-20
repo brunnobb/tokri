@@ -4,6 +4,7 @@
 #include <QObject>
 
 #include <atomic>
+#include <chrono>
 #include <thread>
 #include <vector>
 
@@ -32,6 +33,12 @@ private:
         int absMtXMax = 0;
         int lastAbs = 0;
         bool hasAbs = false;
+
+        // Touchpad tap-and-drag tracking (libinput synthesizes the button
+        // press in userspace, so evdev never reports BTN_LEFT for it).
+        std::chrono::steady_clock::time_point touchDownAt{};
+        std::chrono::steady_clock::time_point lastTapUpAt{};
+        bool tapDragActive = false;
     };
 
     void scanDevices();
@@ -41,6 +48,8 @@ private:
     std::thread worker;
     std::atomic<bool> running{false};
     bool leftPressed = false;
+
+    bool isDragging() const;
 
     ShakeDetector detector;
 };

@@ -20,6 +20,10 @@ constexpr int kPollTimeoutMs = 100;
 // Maximum realistic single-event movement in normalized pixels (filters teleportation)
 constexpr int kMaxNormalizedDelta = 500;
 constexpr double kVirtualScreenWidth = 1920.0;
+// Touchpad tap-and-drag: a touch shorter than kTapMaxDuration is a tap; a new
+// touch starting within kTapDragGap of that tap is treated as a held drag.
+constexpr auto kTapMaxDuration = std::chrono::milliseconds(200);
+constexpr auto kTapDragGap = std::chrono::milliseconds(350);
 
 bool has_bit(unsigned long *bits, int nr)
 {
@@ -185,6 +189,31 @@ void LinuxDragShakeDetector::workerLoop()
             for (size_t j = 0; j < count; ++j) {
                 const struct input_event &ev = buffer[j];
 
+                if (ev.type == EV_KEY && ev.code == BTN_TOUCH) {
+                    const auto now = std::chrono::steady_clock::now();
+                    if (ev.value == 1) {
+                        if (dev.lastTapUpAt.time_since_epoch().count() != 0
+                            && now - dev.lastTapUpAt <= kTapDragGap) {
+                            dev.tapDragActive = true;
+                            log.log() << "tap-and-drag started on fd" << dev.fd;
+                        }
+                        dev.touchDownAt = now;
+                        dev.hasAbs = false;
+                    } else if (ev.value == 0) {
+                        if (dev.tapDragActive) {
+                            dev.tapDragActive = false;
+                            dev.lastTapUpAt = {};
+                            detector.reset();
+                        } else if (now - dev.touchDownAt <= kTapMaxDuration) {
+                            dev.lastTapUpAt = now;
+                        } else {
+                            dev.lastTapUpAt = {};
+                        }
+                        dev.hasAbs = false;
+                    }
+                    continue;
+                }
+
                 if (ev.type == EV_KEY && ev.code == BTN_LEFT) {
                     if (ev.value == 1) {
                         leftPressed = true;
@@ -230,7 +259,7 @@ void LinuxDragShakeDetector::workerLoop()
                     continue;
                 }
 
-                if (leftPressed && detector.feed(dx)) {
+                if (isDragging() && detector.feed(dx)) {
                     log.log() << "Shake detected!";
                     emit shakeDetected();
                 }
@@ -239,4 +268,15 @@ void LinuxDragShakeDetector::workerLoop()
     }
 
     log.pop();
+}
+
+bool LinuxDragShakeDetector::isDragging() const
+{
+    if (leftPressed)
+        return true;
+    for (const auto &d : devices) {
+        if (d.tapDragActive)
+            return true;
+    }
+    return false;
 }
